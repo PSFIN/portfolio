@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tax Return Pipeline & Auto-Calculator</title>
+<meta name="claude:search" content="A tax-practice demo app: a kanban pipeline of tax returns moving through eleven stages, with due-date flags. Opening a return shows input fields beside a live, auto-calculated filled form for US 1040, 1040-NR, 1120, 1065, 1120-S and Canadian T1 and T2 returns. Sample clients are fictional.">
+<style>
+:root{--navy:#1f3864;--bg:#f5f7fb;--card:#fff;--line:#e3e7ef;--muted:#667085;--in:#fff8e1;--ok:#e7f5ec;--warn:#fff4d6;--bad:#fde4e1;--blue:#2457c5}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:#1d2433;font-size:14px}
+header{background:var(--navy);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:600}header .sub{font-size:12px;opacity:.75}
+.tabs{margin-left:auto;display:flex;gap:6px}.tabs button,.btn{border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:500}
+.tabs button{background:rgba(255,255,255,.12);color:#fff}.tabs button.on{background:#fff;color:var(--navy)}
+.btn{background:var(--navy);color:#fff}.btn.ghost{background:#eef1f7;color:var(--navy)}.btn.danger{background:#fde4e1;color:#a4271b}
+main{padding:20px 22px;max-width:1400px;margin:0 auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.stat b{display:block;font-size:22px;margin-top:4px}.stat span{color:var(--muted);font-size:12px}
+.board{display:flex;gap:10px;overflow-x:auto;padding-bottom:10px}
+.col{min-width:200px;width:200px;background:#eaeef5;border-radius:12px;padding:8px;flex-shrink:0}
+.col h3{font-size:12px;margin:4px 4px 8px;color:var(--navy);display:flex;justify-content:space-between}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:8px;cursor:pointer;font-size:12px}
+.card:hover{border-color:var(--blue)}.card .t{font-weight:600;font-size:13px;margin-bottom:3px}
+.pill{display:inline-block;border-radius:20px;padding:1px 8px;font-size:11px;font-weight:600;background:#e8edf8;color:var(--navy)}
+.pill.OVERDUE{background:var(--bad);color:#a4271b}.pill.Due{background:var(--warn);color:#8a5a00}.pill.Filed{background:#e3ecff;color:#2457c5}.pill.Done{background:var(--ok);color:#17663a}
+table.list{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:16px}
+table.list th{background:var(--navy);color:#fff;text-align:left;font-weight:500;font-size:12px;padding:8px}
+table.list td{padding:7px 8px;border-top:1px solid var(--line);font-size:12px}table.list tr:hover td{background:#f8faff;cursor:pointer}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(320px,1fr) minmax(360px,1.1fr);gap:18px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel h2{font-size:15px;margin:0 0 4px;color:var(--navy)}.panel .note{font-size:12px;color:var(--muted);margin-bottom:12px}
+.grp{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--navy);text-transform:uppercase;margin:14px 0 6px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.f{display:grid;grid-template-columns:1fr 150px;gap:8px;align-items:center;margin-bottom:6px}
+.f label{font-size:12px}.f small{display:block;color:var(--muted);font-size:10.5px}
+.f input,.f select{width:100%;padding:6px 8px;border:1px solid #d6dbe6;border-radius:7px;background:var(--in);font-size:13px;text-align:right}
+.f input[type=text],.f select{text-align:left}
+.form-out .ln{display:flex;justify-content:space-between;padding:6px 8px;border-bottom:1px dashed var(--line);font-size:13px}
+.form-out .ln.tot{background:var(--ok);font-weight:700;border-bottom:1px solid #cde8d6}
+.form-out .ln.big{background:var(--navy);color:#fff;font-size:15px;border-radius:8px;margin-top:8px}
+.form-out .ln.flag{background:var(--warn);font-weight:600}
+.meta{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:6px}
+.meta .f{grid-template-columns:1fr}.meta .f input,.meta .f select{text-align:left}
+.top{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}.top h2{margin:0;font-size:18px;color:var(--navy)}
+.foot{font-size:11px;color:var(--muted);margin-top:18px}
+dialog{border:0;border-radius:14px;padding:20px;width:360px}dialog::backdrop{background:rgba(20,30,50,.4)}
+@media print{header,.top .btn,.inputs-panel{display:none}.layout{grid-template-columns:1fr}body{background:#fff}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Tax Return Pipeline & Auto-Calculator</h1><div class="sub">1040 · 1040-NR · 1120 · 1065 · 1120-S · T1 · T2 — demo with sample clients, tax year 2025</div></div>
+  <div class="tabs"><button id="tBoard" class="on" onclick="show('board')">Pipeline</button><button id="tRates" onclick="show('rates')">Tax tables</button></div>
+</header>
+<main id="app"></main>
+
+<dialog id="newDlg"><h3 style="margin-top:0;color:#1f3864">New return</h3>
+  <div class="f" style="grid-template-columns:1fr"><label>Client name</label><input id="nName" type="text" placeholder="Client name"></div>
+  <div class="f" style="grid-template-columns:1fr"><label>Return type</label><select id="nType"></select></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn ghost" onclick="newDlg.close()">Cancel</button><button class="btn" onclick="createJob()">Create</button></div>
+</dialog>
+
+<script>
+// ---------- Tax tables (2025) ----------
+const T={
+ usS:[[0,.10],[11925,.12],[48475,.22],[103350,.24],[197300,.32],[250525,.35],[626350,.37]],
+ usM:[[0,.10],[23850,.12],[96950,.22],[206700,.24],[394600,.32],[501050,.35],[751600,.37]],
+ std:{Single:15750,MFJ:31500}, cg0:{Single:48350,MFJ:96700}, cg15:{Single:533400,MFJ:600050},
+ ssBase:176100, ctc:2200, ctcPO:{Single:200000,MFJ:400000}, corp:.21, nol:.8,
+ ca:[[0,.145],[57375,.205],[114750,.26],[177882,.29],[253414,.33]], caLow:.145, bpa:16129, cea:1471, grossup:.38, dtc:.150198, donHi:.29,
+ t2Limit:500000, t2Small:.09, t2Gen:.15
+};
+const bracket=(x,b)=>b.reduce((s,[l,r],i)=>s+(x>l?(Math.min(x,b[i+1]?b[i+1][0]:Infinity)-l)*r:0),0);
+const DUE={"1040":[4,15,6],"1040-NR":[4,15,6],"1120":[4,15,6],"1065":[3,15,6],"1120-S":[3,15,6],"T1":[4,30,0],"T2":[6,0,0]};
+const STAGES=["Intake","Engagement Letter","Organizer & Documents","Documents Check","Waiting on Client","In Preparation","Review","E-file Authorization","Invoice & Payment","Filed - Awaiting Acceptance","Complete"];
+const max=Math.max,min=Math.min;
+
+// ---------- Form definitions: inputs + calculation ----------
+const biz=[["gr","Gross receipts or sales"],["ret","Returns and allowances"],["cogs","Cost of goods sold (1125-A)"],["oi","Other income"]];
+const owners=(lbl,extra)=>{let a=[];for(let i=1;i<=4;i++){a.push([`n${i}`,`${lbl} ${i} name`,"text"],[`p${i}`,`${lbl} ${i} ownership %`,"pct"]);extra(i,a)}return a};
+const FORMS={
+"1040":{title:"Form 1040 — US Individual",note:"Single or Married Filing Jointly. Includes Schedule SE, QBI (simple 20% rule), qualified dividend & capital gain rates, child tax credit.",
+ groups:[["Filing",[["fs","Filing status","sel:Single,MFJ"]]],["Income",[["w2","Wages (W-2 box 1)"],["int","Taxable interest"],["div","Ordinary dividends"],["qd","Qualified dividends (part of above)"],["cg","Net long-term capital gain / (loss)"],["schc","Schedule C net profit"],["oth","Other income"]]],
+ ["Deductions, credits, payments",[["adj","Other adjustments (IRA, student loan…)"],["item","Itemized deductions"],["kids","Children under 17","int"],["wh","Federal tax withheld"],["est","Estimated payments"]]]],
+ calc(v){const see=v.schc>=400?v.schc*.9235:0,set=max(0,min(see,T.ssBase-v.w2))*.124+see*.029,hse=set/2,cgu=max(v.cg,-3000);
+  const ti0=v.w2+v.int+v.div+cgu+v.schc+v.oth,agi=ti0-hse-v.adj,ded=max(T.std[v.fs],v.item),pref=max(0,v.qd+max(0,v.cg));
+  const qbi=max(0,min(.2*(v.schc-hse),.2*max(0,agi-ded-pref))),ti=max(0,agi-ded-qbi),pr=min(ti,pref),ord=ti-pr,b=v.fs=="Single"?T.usS:T.usM;
+  const t0=min(pr,max(0,T.cg0[v.fs]-ord)),t15=max(0,min(pr-t0,T.cg15[v.fs]-max(ord,T.cg0[v.fs]))),t20=pr-t0-t15;
+  const tax=min(bracket(ord,b)+.15*t15+.2*t20,bracket(ti,b));
+  const ctc=min(tax,max(0,v.kids*T.ctc-Math.ceil(max(0,agi-T.ctcPO[v.fs])/1000)*50)),tot=tax-ctc+set,pay=v.wh+v.est,bal=tot-pay;
+  return {res:bal,resLbl:bal>=0?"Amount owed":"Refund",lines:[["Total income",ti0],["Adjustments (incl. ½ SE tax)",hse+v.adj],["Adjusted gross income",agi,1],["Deduction ("+(v.item>T.std[v.fs]?"itemized":"standard")+")",ded],["QBI deduction",qbi],["Taxable income",ti,1],
+   ["Income tax",tax],["Child tax credit",-ctc],["Self-employment tax (Sch. SE)",set],["Total tax",tot,1],["Payments",pay],[bal>=0?"AMOUNT OWED":"REFUND",Math.abs(bal),2],["Effective rate on AGI",agi>0?tot/agi:0,"pct"]]}}},
+"1040-NR":{title:"Form 1040-NR — US Nonresident",note:"ECI taxed at graduated rates with itemized deductions only (India students/apprentices may take the standard deduction under the treaty). FDAP at 30% or treaty rate.",
+ groups:[["Residency",[["ctry","Country of residence","text"],["india","India student/apprentice std deduction?","sel:No,Yes"]]],["Effectively connected income",[["w2","Wages (W-2)"],["bus","Business income"],["oth","Other ECI"],["st","Itemized: state & local tax"],["chr","Itemized: charity"]]],
+ ["FDAP & withholding",[["fdap","FDAP income (dividends, royalties…)"],["frate","FDAP rate","pct"],["w2w","Withheld (W-2)"],["w42","Withheld (1042-S)"]]]],
+ calc(v){const eci=v.w2+v.bus+v.oth,itm=v.st+v.chr,ded=v.india=="Yes"?max(itm,T.std.Single):itm,ti=max(0,eci-ded),tax=bracket(ti,T.usS),ft=v.fdap*v.frate,tot=tax+ft,pay=v.w2w+v.w42,bal=tot-pay;
+  return {res:bal,resLbl:bal>=0?"Amount owed":"Refund",lines:[["Effectively connected income",eci],["Itemized deductions",ded],["Taxable income (ECI)",ti,1],["Tax on ECI",tax],["Tax on FDAP (Sch. NEC)",ft],["Total tax",tot,1],["Withholding",pay],[bal>=0?"AMOUNT OWED":"REFUND",Math.abs(bal),2]]}}},
+"1120":{title:"Form 1120 — C Corporation",note:"Flat 21% federal tax. NOL carryforward limited to 80% of taxable income.",
+ groups:[["Income",biz],["Deductions",[["ofc","Officer compensation"],["sal","Salaries and wages"],["rent","Rent"],["tax","Taxes and licenses"],["int","Interest"],["dep","Depreciation"],["adv","Advertising"],["odd","Other deductions"]]],
+ ["Tax & payments",[["nol","NOL carryforward available"],["cr","Tax credits"],["est","Estimated payments"]]]],
+ calc(v){const gp=v.gr-v.ret-v.cogs,inc=gp+v.oi,ded=v.ofc+v.sal+v.rent+v.tax+v.int+v.dep+v.adv+v.odd,tib=inc-ded,nolu=max(0,min(v.nol,T.nol*tib)),ti=max(0,tib-nolu),it=ti*T.corp,tt=max(0,it-v.cr),bal=tt-v.est;
+  return {res:bal,resLbl:bal>=0?"Amount owed":"Overpayment",lines:[["Gross profit",gp],["Total income",inc,1],["Total deductions",ded],["Taxable income before NOL",tib],["NOL deduction",nolu],["Taxable income",ti,1],["Income tax (21%)",it],["Total tax after credits",tt,1],["Estimated payments",v.est],[bal>=0?"AMOUNT OWED":"OVERPAYMENT",Math.abs(bal),2]]}}},
+"1065":{title:"Form 1065 — Partnership",note:"No entity-level tax. Ordinary business income and SE earnings flow to partners on Schedule K-1.",
+ groups:[["Income",biz],["Deductions",[["sal","Salaries (non-partners)"],["rent","Rent"],["tax","Taxes and licenses"],["int","Interest"],["dep","Depreciation"],["odd","Other deductions"]]],
+ ["Partners",owners("Partner",(i,a)=>a.push([`x${i}`,`Partner ${i} general partner?`,"sel:Yes,No"],[`g${i}`,`Guaranteed payments to partner ${i}`]))]],
+ calc(v){const gp=v.gr-v.ret-v.cogs,inc=gp+v.oi,gpt=v.g1+v.g2+v.g3+v.g4,ded=v.sal+gpt+v.rent+v.tax+v.int+v.dep+v.odd,obi=inc-ded,chk=v.p1+v.p2+v.p3+v.p4;
+  const L=[["Gross profit",gp],["Total income",inc,1],["Guaranteed payments",gpt],["Total deductions",ded],["Ordinary business income",obi,1]];
+  for(let i=1;i<=4;i++)if(v["p"+i]>0)L.push([`K-1 ${v["n"+i]||"Partner "+i}: income / SE earnings`,obi*v["p"+i],0,v["x"+i]=="Yes"?obi*v["p"+i]+v["g"+i]:0]);
+  if(Math.abs(chk-1)>1e-6)L.push(["CHECK: ownership totals "+(chk*100).toFixed(1)+"%",0,"flag"]);
+  return {res:obi,resLbl:"K-1 ordinary income",lines:L.concat([["ORDINARY BUSINESS INCOME",obi,2]])}}},
+"1120-S":{title:"Form 1120-S — S Corporation",note:"No entity-level income tax. Income flows to shareholders on K-1. Flags distributions paid with no officer salary.",
+ groups:[["Income",biz],["Deductions",[["ofc","Officer compensation"],["sal","Salaries and wages"],["rent","Rent"],["tax","Taxes and licenses"],["int","Interest"],["dep","Depreciation"],["odd","Other deductions"]]],
+ ["Shareholders",owners("Shareholder",(i,a)=>a.push([`x${i}`,`Distributions to shareholder ${i}`]))]],
+ calc(v){const gp=v.gr-v.ret-v.cogs,inc=gp+v.oi,ded=v.ofc+v.sal+v.rent+v.tax+v.int+v.dep+v.odd,obi=inc-ded,chk=v.p1+v.p2+v.p3+v.p4,dist=v.x1+v.x2+v.x3+v.x4;
+  const L=[["Gross profit",gp],["Total income",inc,1],["Total deductions",ded],["Ordinary business income",obi,1]];
+  for(let i=1;i<=4;i++)if(v["p"+i]>0)L.push([`K-1 ${v["n"+i]||"Shareholder "+i}: ordinary income`,obi*v["p"+i]]);
+  L.push(["Total distributions",dist]);
+  if(Math.abs(chk-1)>1e-6)L.push(["CHECK: ownership totals "+(chk*100).toFixed(1)+"%",0,"flag"]);
+  if(v.ofc==0&&dist>0)L.push(["REVIEW: distributions with no officer salary",0,"flag"]);
+  return {res:obi,resLbl:"K-1 ordinary income",lines:L.concat([["ORDINARY BUSINESS INCOME",obi,2]])}}},
+"T1":{title:"T1 — Canadian Individual (federal)",note:"Federal Schedule 1. Provincial tax entered from the provincial form. Excludes Quebec abatement, CPP on self-employment and the 33% donation tier.",
+ groups:[["Province",[["prov","Province","text"]]],["Income",[["emp","Employment income (T4 box 14)"],["se","Self-employment net (T2125)"],["int","Interest (T5)"],["div","Eligible dividends – actual"],["rrsp","RRSP deduction"],["od","Other deductions"]]],
+ ["Credits & payments",[["cpp","CPP contributions (base)"],["ei","EI premiums"],["don","Donations"],["provt","Provincial tax (from provincial form)"],["ded","Tax deducted (T4 box 22)"],["inst","Instalments"]]]],
+ calc(v){const gu=v.div*(1+T.grossup),tinc=v.emp+v.se+v.int+gu,net=max(0,tinc-v.rrsp-v.od),ti=net,ft=bracket(ti,T.ca);
+  const nrc=(T.bpa+v.cpp+v.ei+min(T.cea,v.emp))*T.caLow,dtc=gu*T.dtc,dc=min(v.don,200)*T.caLow+max(0,v.don-200)*T.donHi,bft=max(0,ft-nrc-dtc-dc),tp=bft+v.provt,pay=v.ded+v.inst,bal=tp-pay;
+  return {res:bal,resLbl:bal>=0?"Balance owing":"Refund",lines:[["Total income (line 15000)",tinc],["Net income (line 23600)",net,1],["Taxable income (line 26000)",ti,1],["Federal tax on taxable income",ft],["Non-refundable credits",-nrc],["Dividend tax credit",-dtc],["Donation credit",-dc],["Net federal tax",bft,1],["Provincial tax",v.provt],["Total payable",tp,1],["Tax deducted + instalments",pay],[bal>=0?"BALANCE OWING":"REFUND",Math.abs(bal),2]]}}},
+"T2":{title:"T2 — Canadian Corporation",note:"Schedule 1 net income for tax, small business deduction on active business income up to the business limit. Provincial rates default to Ontario.",
+ groups:[["Province",[["prov","Province","text"]]],["Schedule 1",[["ni","Net income per financial statements"],["dep","Amortization (add back)"],["meals","Meals & entertainment (50% added back)"],["oadd","Other add-backs"],["cca","Capital cost allowance (Sch. 8)"],["oded","Other deductions"]]],
+ ["Taxable income & rates",[["don","Donations"],["loss","Non-capital losses applied"],["abi","Active business income"],["lim","Business limit"],["ps","Provincial small business rate","pct"],["pg","Provincial general rate","pct"],["inst","Instalments paid"]]]],
+ calc(v){const nit=v.ni+v.dep+v.meals*.5+v.oadd-v.cca-v.oded,ti=max(0,nit-v.don-v.loss),sbi=min(ti,v.abi,v.lim),gen=ti-sbi,fed=sbi*T.t2Small+gen*T.t2Gen,pv=sbi*v.ps+gen*v.pg,tt=fed+pv,bal=tt-v.inst;
+  return {res:bal,resLbl:bal>=0?"Balance owing":"Refund",lines:[["Net income for tax (Sch. 1)",nit,1],["Taxable income",ti,1],["Small business income (9%)",sbi],["General rate income (15%)",gen],["Federal Part I tax",fed],["Provincial tax",pv],["Total tax",tt,1],["Instalments",v.inst],[bal>=0?"BALANCE OWING":"REFUND",Math.abs(bal),2]]}}}
+};
+
+// ---------- Sample jobs ----------
+const SAMPLE=[
+ {client:"Michael & Sarah Turner",type:"1040",stage:10,prep:"Shinod",ext:"No",ye:"2025-12-31",v:{fs:"MFJ",w2:86500,int:1240,div:3800,qd:3100,cg:6500,schc:24000,kids:2,wh:9800,est:3000}},
+ {client:"Arjun Mehta",type:"1040-NR",stage:9,prep:"Shinod",ext:"No",ye:"2025-12-31",v:{ctry:"India",india:"No",w2:48000,st:1900,chr:300,fdap:2500,frate:.25,w2w:5200,w42:625}},
+ {client:"Brightline Logistics Inc.",type:"1120",stage:5,prep:"Anna",ext:"Yes",ye:"2026-06-30",v:{gr:812000,ret:4000,cogs:265000,oi:1500,ofc:120000,sal:210000,rent:36000,tax:18500,int:6200,dep:22000,adv:9500,odd:41000,nol:15000,est:20000}},
+ {client:"Harbor & Pine Design LLC",type:"1065",stage:6,prep:"Shinod",ext:"No",ye:"2026-09-30",v:{gr:298000,sal:64000,rent:24000,tax:4200,int:1800,dep:7500,odd:15500,n1:"Lena Ortiz",p1:.6,x1:"Yes",g1:36000,n2:"David Kim",p2:.4,x2:"Yes",g2:24000}},
+ {client:"Summit Dental Studio Inc.",type:"1120-S",stage:2,prep:"Anna",ext:"No",ye:"2025-12-31",v:{gr:548000,cogs:61000,ofc:95000,sal:142000,rent:48000,tax:21500,int:3900,dep:28000,odd:36400,n1:"Dr. Priya Raman",p1:1,x1:60000}},
+ {client:"Emily Chen",type:"T1",stage:10,prep:"Shinod",ext:"No",ye:"2025-12-31",v:{prov:"Ontario",emp:78000,int:650,div:2000,rrsp:6000,cpp:3356,ei:1077,don:500,provt:4100,ded:15200}},
+ {client:"Maple Ridge Consulting Ltd.",type:"T2",stage:3,prep:"Anna",ext:"No",ye:"2026-06-30",v:{prov:"Ontario",ni:214000,dep:18000,meals:6400,oadd:500,cca:24500,don:2000,abi:205000,lim:500000,ps:.032,pg:.115,inst:35000}}
+];
+const KEY="taxPipelineDemo.v2";
+const store=(()=>{try{const s=window.localStorage;s.setItem("_t","1");s.removeItem("_t");return s}catch(e){const m={};return{getItem:k=>m[k]??null,setItem:(k,v)=>{m[k]=v},removeItem:k=>{delete m[k]}}}})();
+let jobs;try{jobs=JSON.parse(store.getItem(KEY)||"null")}catch(e){}
+jobs=jobs||SAMPLE.map((j,i)=>({...j,id:i+1}));
+const save=()=>store.setItem(KEY,JSON.stringify(jobs));
+
+// ---------- helpers ----------
+const fm=n=>(n<0?"(":"")+Math.round(Math.abs(n)).toLocaleString("en-US")+(n<0?")":"");
+const cur=t=>t.startsWith("T")?"CA$":"$";
+function fields(type){return FORMS[type].groups.flatMap(g=>g[1])}
+function vals(j){const o={};for(const [k,,t] of fields(j.type)){const x=j.v[k];o[k]=(t=="text"||(t||"").startsWith("sel"))?(x??(t&&t.startsWith("sel")?t.slice(4).split(",")[0]:"")):(+x||0)}return o}
+function due(j){const [m,d,x]=DUE[j.type],y=new Date(j.ye+"T00:00:00");let dt=d?new Date(y.getFullYear(),y.getMonth()+m,d):new Date(y.getFullYear(),y.getMonth()+m+1,0);if(j.ext=="Yes")dt=new Date(dt.getFullYear(),dt.getMonth()+x,dt.getDate());return dt}
+function flag(j){if(j.stage==10)return "Done";if(j.stage==9)return "Filed";const dl=Math.ceil((due(j)-new Date())/864e5);return dl<0?"OVERDUE":dl<=30?"Due soon":"On track"}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// ---------- views ----------
+let view="board",cur_id=null;
+function show(v,id){view=v;cur_id=id;tBoard.classList.toggle("on",v!="rates");tRates.classList.toggle("on",v=="rates");render();window.scrollTo(0,0)}
+function render(){const a=document.getElementById("app");a.innerHTML=view=="board"?board():view=="rates"?rates():job()}
+function board(){
+ const owed=jobs.map(j=>({j,r:FORMS[j.type].calc(vals(j))}));
+ const s=k=>jobs.filter(j=>flag(j)==k).length;
+ let h=`<div class="top"><h2>Pipeline</h2><button class="btn" onclick="newDlg.showModal()">+ New return</button><button class="btn ghost" onclick="arm(this,()=>{store.removeItem(KEY);jobs=SAMPLE.map((j,i)=>({...j,id:i+1}));save();render()})">Reset demo</button></div>
+ <div class="stats"><div class="stat"><span>Returns</span><b>${jobs.length}</b></div><div class="stat"><span>Overdue</span><b style="color:#a4271b">${s("OVERDUE")}</b></div><div class="stat"><span>Due in 30 days</span><b style="color:#8a5a00">${s("Due soon")}</b></div><div class="stat"><span>Complete</span><b style="color:#17663a">${s("Done")}</b></div><div class="stat"><span>Waiting on client</span><b>${jobs.filter(j=>[1,2,4,7,8].includes(j.stage)).length}</b></div></div>
+ <div class="board">`;
+ STAGES.forEach((st,i)=>{const js=jobs.filter(j=>j.stage==i);h+=`<div class="col" ondragover="event.preventDefault()" ondrop="drop(event,${i})"><h3><span>${i+1}. ${st}</span><span>${js.length}</span></h3>`+js.map(j=>{const f=flag(j);return `<div class="card" draggable="true" ondragstart="event.dataTransfer.setData('id',${j.id})" onclick="show('job',${j.id})"><div class="t">${esc(j.client)}</div><span class="pill">${j.type}</span> <span class="pill ${f.split(' ')[0]}">${f}</span><div style="color:#667085;margin-top:4px">Due ${due(j).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})} · ${esc(j.prep)}</div></div>`}).join("")+`</div>`});
+ h+=`</div><table class="list"><tr><th>Client</th><th>Return</th><th>Stage</th><th>Preparer</th><th>Due</th><th>Days left</th><th>Flag</th><th>Result</th><th class="num">Amount</th></tr>`;
+ owed.forEach(({j,r})=>{const dl=Math.ceil((due(j)-new Date())/864e5),f=flag(j);h+=`<tr onclick="show('job',${j.id})"><td>${esc(j.client)}</td><td>${j.type}</td><td>${STAGES[j.stage]}</td><td>${esc(j.prep)}</td><td>${due(j).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})}</td><td>${j.stage>=9?"—":dl}</td><td><span class="pill ${f.split(' ')[0]}">${f}</span></td><td>${r.resLbl}</td><td class="num">${cur(j.type)}${fm(Math.abs(r.res))}</td></tr>`});
+ return h+`</table><div class="foot">Drag cards between stages, or open a return to edit. Data is saved in this browser only. Sample clients are fictional. Federal 2025 figures for demonstration; confirm against IRS / CRA before filing.</div>`}
+function drop(e,i){const id=+e.dataTransfer.getData("id");jobs.find(j=>j.id==id).stage=i;save();render()}
+function job(){
+ const j=jobs.find(x=>x.id==cur_id),F=FORMS[j.type];
+ let h=`<div class="top"><button class="btn ghost" onclick="show('board')">← Pipeline</button><h2>${esc(j.client)}</h2><span class="pill">${j.type}</span><span style="margin-left:auto"></span><button class="btn ghost" onclick="try{window.print()}catch(e){}">Print / PDF</button><button class="btn danger" onclick="arm(this,()=>{jobs=jobs.filter(x=>x.id!=${j.id});save();show('board')})">Delete</button></div>
+ <div class="layout"><div class="panel inputs-panel"><h2>Inputs</h2><div class="note">${F.note}</div>
+ <div class="meta"><div class="f"><label>Client</label><input type="text" value="${esc(j.client)}" oninput="J().client=this.value;save()"></div>
+ <div class="f"><label>Year-end</label><input type="date" value="${j.ye}" onchange="J().ye=this.value;save();out()"></div>
+ <div class="f"><label>Stage</label><select onchange="J().stage=+this.value;save();out()">${STAGES.map((s,i)=>`<option value="${i}" ${i==j.stage?"selected":""}>${i+1}. ${s}</option>`).join("")}</select></div>
+ <div class="f"><label>Extension filed?</label><select onchange="J().ext=this.value;save();out()">${["No","Yes"].map(o=>`<option ${o==j.ext?"selected":""}>${o}</option>`).join("")}</select></div>
+ <div class="f"><label>Preparer</label><input type="text" value="${esc(j.prep)}" oninput="J().prep=this.value;save()"></div></div>`;
+ F.groups.forEach(([g,fs])=>{h+=`<div class="grp">${g}</div>`;fs.forEach(([k,l,t])=>{const v=j.v[k];
+  if(t&&t.startsWith("sel:"))h+=`<div class="f"><label>${l}</label><select onchange="setv('${k}',this.value)">${t.slice(4).split(",").map(o=>`<option ${o==v?"selected":""}>${o}</option>`).join("")}</select></div>`;
+  else if(t=="text")h+=`<div class="f"><label>${l}</label><input type="text" value="${esc(v??"")}" oninput="setv('${k}',this.value)"></div>`;
+  else if(t=="pct")h+=`<div class="f"><label>${l}<small>enter as %</small></label><input type="number" step="0.1" value="${v?+(v*100).toFixed(4):""}" placeholder="0" oninput="setv('${k}',this.value/100)"></div>`;
+  else h+=`<div class="f"><label>${l}</label><input type="number" step="${t=="int"?1:"any"}" value="${v??""}" placeholder="0" oninput="setv('${k}',this.value)"></div>`})});
+ return h+`</div><div class="panel" style="position:sticky;top:12px"><h2>${F.title} — filled form</h2><div class="note" id="dueNote"></div><div class="form-out" id="out"></div></div></div>`}
+function arm(b,fn){if(b.dataset.a){fn();return}b.dataset.a=1;const t=b.textContent;b.textContent='Click again to confirm';setTimeout(()=>{delete b.dataset.a;b.textContent=t},3000)}
+const J=()=>jobs.find(x=>x.id==cur_id);
+function setv(k,x){J().v[k]=x;save();out()}
+function out(){const j=J(),r=FORMS[j.type].calc(vals(j)),c=cur(j.type);
+ document.getElementById("dueNote").textContent=`Due ${due(j).toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}${j.ext=="Yes"?" (extended)":""} · Stage: ${STAGES[j.stage]} · ${flag(j)}`;
+ document.getElementById("out").innerHTML=r.lines.map(([l,n,k,se])=>k=="flag"?`<div class="ln flag">⚠ ${esc(l)}</div>`:`<div class="ln ${k==1?"tot":k==2?"big":""}"><span>${esc(l)}</span><span class="num">${k=="pct"?(n*100).toFixed(1)+"%":c+fm(n)}${se!==undefined?" / SE "+c+fm(se):""}</span></div>`).join("")}
+function rates(){const row=(a,b)=>`<tr><td>${a}</td><td class="num">${b}</td></tr>`;
+ return `<div class="top"><h2>Tax tables — 2025</h2></div><div class="layout"><div class="panel"><h2>United States</h2><table class="list">${T.usS.map((b,i)=>row(`${b[1]*100}% from`,`Single $${fm(b[0])} · MFJ $${fm(T.usM[i][0])}`)).join("")}
+ ${row("Standard deduction","Single $15,750 · MFJ $31,500")}${row("0% / 15% CG up to","Single $48,350 / $533,400 · MFJ $96,700 / $600,050")}${row("Social Security wage base","$176,100")}${row("Child tax credit","$2,200 per child")}${row("Corporate rate","21%")}${row("NOL limit","80% of taxable income")}</table></div>
+ <div class="panel"><h2>Canada (federal)</h2><table class="list">${T.ca.map(b=>row(`${b[1]*100}% from`,`CA$${fm(b[0])}`)).join("")}${row("Basic personal amount","CA$16,129")}${row("Canada employment amount","CA$1,471")}${row("Eligible dividend gross-up / credit","38% / 15.0198%")}${row("Small business limit","CA$500,000")}${row("Small business / general rate","9% / 15%")}</table>
+ <div class="foot">Lowest 2025 rate is 14.5% (15% Jan–Jun, 14% from 1 July 2025). Confirm all figures against IRS / CRA publications before filing.</div></div></div>`}
+function createJob(){const n=nName.value.trim()||"New client",t=nType.value,id=Math.max(0,...jobs.map(j=>j.id))+1;
+ jobs.push({id,client:n,type:t,stage:0,prep:"",ext:"No",ye:"2025-12-31",v:t=="1120-S"||t=="1065"?{p1:1}:t=="1040"?{fs:"Single"}:t=="T2"?{lim:500000,ps:.032,pg:.115,prov:"Ontario"}:t=="1040-NR"?{frate:.3}:{}});save();newDlg.close();show("job",id)}
+nType.innerHTML=Object.keys(FORMS).map(k=>`<option>${k}</option>`).join("");
+const _r=render;render=function(){_r();if(view=="job")out()};render();
+</script>
+</body>
+</html>
